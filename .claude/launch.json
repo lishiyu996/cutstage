@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mark",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "mark"],
+      "port": 4100
+    }
+  ]
+}

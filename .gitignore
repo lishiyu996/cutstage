@@ -1,0 +1,21 @@
+# Dependencies & builds
+node_modules/
+out/
+
+# Local environment & API keys (written by `npm run setup`)
+.env
+.env.local
+.cutstage.env
+
+# macOS & external drive metadata
+.DS_Store
+._*
+
+# Market bundle artifacts (rebuilt automatically on `npm run market` / `npm run camera`)
+market/generated/app.js
+market/generated/camera.js
+
+# Active episode symlink & per-episode working directories
+public/active
+项目/*/
+!项目/.gitkeep

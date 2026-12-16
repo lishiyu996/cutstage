@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-16T17:53:58.161Z",
+  "defaults": {
+    "background": null,
+    "bgm": null,
+    "introVideo": null,
+    "introDurationFrames": null,
+    "sfxSlots": {
+      "move": null,
+      "cut": null,
+      "pop": null,
+      "dim": null,
+      "water": null,
+      "sticker": null
+    }
+  },
+  "assets": [
+    {
+      "id": "font-common-fonts-alibabapuhuiti-3-115-black",
+      "name": "AlibabaPuHuiTi-3-115-Black",
+      "category": "font",
+      "path": "common/fonts/AlibabaPuHuiTi-3-115-Black.ttf",
+      "ext": ".ttf",
+      "sizeBytes": 2517492,
+      "tags": [
+        "字体",
+        "字幕",
+        "气泡",
+        "免费商用"
+      ],
+      "note": "阿里巴巴普惠体 3.0 115 Black（默认字幕与对话气泡粗黑字体）"
+    },
+    {
+      "id": "font-common-fonts-youshebiaotihei",
+      "name": "YouSheBiaoTiHei",
+      "category": "font",
+      "path": "common/fonts/YouSheBiaoTiHei.ttf",
+      "ext": ".ttf",
+      "sizeBytes": 1414784,
+      "tags": [
+        "字体",
+        "标题",
+        "Hook",
+        "免费商用"
+      ],
+      "note": "优设标题黑（默认 Hook 入场大标题字体）"
+    }
+  ]
+}

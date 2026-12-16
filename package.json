@@ -1,0 +1,37 @@
+{
+  "name": "cutstage",
+  "version": "0.1.0",
+  "description": "面向 9:16 工具推荐短视频的 Remotion 自动剪辑工作站（仓库级素材管理 + 剧本/打点/审片/3D 运镜工作台）",
+  "license": "MIT",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "remotion studio",
+    "typecheck": "tsc --noEmit",
+    "assets:scan": "node scripts/scan-assets.mjs",
+    "episode:new": "node scripts/episode.mjs new",
+    "episode:use": "node scripts/episode.mjs use",
+    "episode:list": "node scripts/episode.mjs list",
+    "asr": "node scripts/asr-transcribe.mjs",
+    "market": "node market/serve.mjs",
+    "market:scan": "node market/scan.mjs",
+    "mark": "node market/serve.mjs --mark-only",
+    "review": "node market/serve.mjs --review-only",
+    "camera": "node market/serve.mjs --camera-only",
+    "check:script": "node scripts/check-script.mjs",
+    "mark:agent": "node scripts/premark.mjs",
+    "render:rough": "remotion render RoughCut public/active/输出/粗剪.mp4 --codec=h264",
+    "render:episode": "remotion render Episode public/active/输出/成片.mp4 --codec=h264"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.539",
+    "@remotion/fonts": "4.0.539",
+    "react": "19.0.0",
+    "react-dom": "19.0.0",
+    "remotion": "4.0.539"
+  },
+  "devDependencies": {
+    "@types/react": "19.0.0",
+    "tsx": "4.23.15",
+    "typescript": "5.6.3"
+  }
+}

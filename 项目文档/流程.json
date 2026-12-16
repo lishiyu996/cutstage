@@ -1,0 +1,40 @@
+{
+  "title": "CutStage 自动剪辑工作流（仓库内素材库 + 粗剪打点）",
+  "lanes": [
+    {"id": "user", "name": "创作者"},
+    {"id": "market", "name": "仓库素材库"},
+    {"id": "agent", "name": "AI Agent"},
+    {"id": "remotion", "name": "Remotion/工作台"}
+  ],
+  "nodes": [
+    {"id": "setup", "lane": "user", "row": 1, "kind": "human", "title": "克隆与初始化", "sub": "配ASR与片头音效"},
+    {"id": "scan", "lane": "market", "row": 1, "kind": "external", "title": "索引公共素材", "sub": "BGM/音效/组件"},
+    {"id": "input", "lane": "user", "row": 2, "kind": "human", "title": "放入当期素材", "sub": "录屏/口播/Logo"},
+    {"id": "audio", "lane": "agent", "row": 2, "kind": "system", "title": "转写与均衡", "sub": "气口裁剪+响度"},
+    {"id": "assets", "lane": "market", "row": 3, "kind": "external", "title": "Market检索", "sub": "Hook/叠加件/贴纸"},
+    {"id": "script", "lane": "agent", "row": 3, "kind": "system", "title": "编写剧本", "sub": "镜头类型+效果"},
+    {"id": "rough", "lane": "remotion", "row": 3, "kind": "system", "title": "平面粗剪", "sub": "核对切点与同步"},
+    {"id": "premark", "lane": "agent", "row": 4, "kind": "system", "title": "视觉预标重点", "sub": "Agent看图或API"},
+    {"id": "mark", "lane": "user", "row": 5, "kind": "human", "title": "打点与3D微调", "sub": "/mark与/camera"},
+    {"id": "render", "lane": "remotion", "row": 5, "kind": "system", "title": "编译渲染成片", "sub": "双轨3D运镜+混音"},
+    {"id": "review", "lane": "user", "row": 6, "kind": "human", "title": "审片与定稿", "sub": "/review逐帧批注"},
+    {"id": "deliver", "lane": "agent", "row": 6, "kind": "system", "title": "锐化与打包", "sub": "归档至交付目录"}
+  ],
+  "edges": [
+    {"from": "setup", "to": "scan"},
+    {"from": "setup", "to": "input"},
+    {"from": "input", "to": "audio"},
+    {"from": "audio", "to": "script"},
+    {"from": "script", "to": "assets", "both": true},
+    {"from": "script", "to": "rough"},
+    {"from": "rough", "to": "premark"},
+    {"from": "premark", "to": "mark"},
+    {"from": "mark", "to": "render"},
+    {"from": "render", "to": "review"},
+    {"from": "review", "to": "deliver"}
+  ],
+  "notes": [
+    "全程在克隆到本地固定位置的仓库目录内运行；重跑预标自动保留人工修改过的标记",
+    "片头、BGM 与音效由创作者自备放入 public/，未放入时自动显示占位提醒或静音跳过"
+  ]
+}
