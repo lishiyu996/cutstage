@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 /**
- * CutStage 仓库初始化自检与 ASR / 素材接入向导（`npm run setup`）：
- * 1. 校验当前处于克隆到本地固定目录的仓库工作区内（拒绝脱离仓库结构散跑）；
- * 2. 检查 macOS / Node / ffmpeg / ffprobe / swiftc 基础依赖；
- * 3. 自动探查用户本机已有的 ASR 能力（Agent 内置 ASR Skill、本地 mlx_whisper / whisper CLI、已配 API Key）：
- *    - 探查到现成可用工具时优先推荐直接复用；
- *    - 未探查到时引导选择本地 Whisper 或阿里云百炼 Fun-ASR / OpenAI Audio 等开放平台并写入 `.env`；
- * 4. 扫描 `public/` 素材清单，提醒用户接入自己的片头、BGM 与音效。
- *
- * 支持 `--probe`（非交互只读输出，供 Agent 启动时快速感知当前环境）。
+ * CutStage 仓库初始化自检与 ASR 自动探查（`npm run setup`）：
+ * 1. 校验当前处于克隆到本地固定目录的仓库工作区内；
+ * 2. 检查 macOS / Node / ffmpeg / ffprobe / swiftc 依赖；
+ * 3. 自动探查本机已有 ASR（本地 mlx_whisper/whisper CLI、已装 Agent ASR 技能、已配 API Key）：
+ *    - 非交互终端（如 AI Agent 代跑安装）自动锁定首个已就绪方案写入 `.env`，无需打断用户去终端手敲；
+ *    - 交互终端支持一键回车确认或切换方案；
+ * 4. 扫描初始化 `public/assets-manifest.json`，并提示 Agent 输出精简版用户引导说明。
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -20,6 +18,7 @@ import { ENV_FILE, REPO_ROOT, assertInsideRepoWorkspace, loadRepoEnv, upsertRepo
 import { scanPublicAssets } from "./scan-assets.mjs";
 
 const isProbeOnly = process.argv.includes("--probe");
+const isInteractive = process.argv.includes("--interactive") || process.argv.includes("-i");
 const asJson = process.argv.includes("--json");
 
 function whichBinary(cmd) {
@@ -65,10 +64,10 @@ function probeEnvironment() {
   };
 
   const localAsrClis = [
-    { id: "mlx_whisper", cmd: "mlx_whisper", label: "本地 mlx_whisper（Apple Silicon 原生加速，免费离线）" },
-    { id: "whisper", cmd: "whisper", label: "本地 openai-whisper CLI（离线转写）" },
-    { id: "whisper-cli", cmd: "whisper-cli", label: "本地 whisper.cpp (whisper-cli)" },
-    { id: "faster-whisper", cmd: "faster-whisper", label: "本地 faster-whisper CLI" },
+    { id: "mlx_whisper", cmd: "mlx_whisper", label: "本地 mlx_whisper" },
+    { id: "whisper", cmd: "whisper", label: "本地 openai-whisper CLI" },
+    { id: "whisper-cli", cmd: "whisper-cli", label: "本地 whisper.cpp" },
+    { id: "faster-whisper", cmd: "faster-whisper", label: "本地 faster-whisper" },
     { id: "funasr", cmd: "funasr", label: "本地 FunASR CLI" },
   ].map((item) => ({ ...item, bin: whichBinary(item.cmd) }));
 
@@ -109,177 +108,163 @@ function probeEnvironment() {
   };
 }
 
-function printProbeReport(report) {
-  console.log("=== CutStage 仓库工作区与管线自检 ===\n");
-  console.log(`1. 工作区位置：${report.repoRoot}`);
-  if (!report.cwdInsideRepo) {
-    console.log("   [注意] 你当前不在该仓库目录内，请先 cd 到上述克隆目录后再运行 Agent 与管线脚本。");
-  } else {
-    console.log("   ✓ 已固定在本地克隆仓库内（所有素材、期次与工作台路径均锚定于此目录）");
-  }
-
-  console.log(`\n2. 系统与媒体依赖（macOS 优先）：`);
-  console.log(`   - 系统平台：${report.platform} (${report.arch}) ${report.isMac ? "✓" : "⚠ 非 macOS 将自动跳过 Apple Vision OCR 辅助"}`);
-  console.log(`   - Node.js ：${report.nodeVersion}`);
-  console.log(`   - ffmpeg  ：${report.tools.ffmpeg ? `✓ ${report.tools.ffmpeg}` : "✗ 未安装（必需：brew install ffmpeg）"}`);
-  console.log(`   - ffprobe ：${report.tools.ffprobe ? `✓ ${report.tools.ffprobe}` : "✗ 未安装（随 ffmpeg 一并安装）"}`);
-  if (report.isMac) {
-    console.log(`   - swiftc  ：${report.tools.swiftc ? `✓ ${report.tools.swiftc}（支持 Vision OCR 定位）` : "⚠ 未检测到 Xcode Command Line Tools（可选：xcode-select --install）"}`);
-  }
-
-  console.log(`\n3. ASR（口播转时间戳）现成能力探查：`);
-  if (report.configuredAsrProvider) {
-    console.log(`   - 当前已配置方案 (.env)：ASR_PROVIDER=${report.configuredAsrProvider}`);
-  }
-  const hasAnyReady =
-    report.asr.detectedClis.length > 0 ||
-    report.asr.agentAsrSkills.length > 0 ||
-    report.asr.apiKeys.dashscope ||
-    report.asr.apiKeys.openai ||
-    report.asr.apiKeys.groq;
-
-  if (report.asr.detectedClis.length > 0) {
-    for (const cli of report.asr.detectedClis) {
-      console.log(`   - [已就绪·本机 CLI] ${cli.label} (${cli.bin})`);
-    }
-  }
-  if (report.asr.agentAsrSkills.length > 0) {
-    console.log(
-      `   - [已就绪·Agent 技能] 检测到你本机已装有 ASR 相关技能：${report.asr.agentAsrSkills.map((s) => s.name).join("、")}`,
-    );
-  }
-  if (report.asr.apiKeys.dashscope) {
-    console.log("   - [已就绪·开放平台] 检测到环境变量 DASHSCOPE_API_KEY（可直接走阿里云百炼 Fun-ASR）");
-  }
-  if (report.asr.apiKeys.openai) {
-    console.log("   - [已就绪·开放平台] 检测到 OPENAI_API_KEY / ASR_API_KEY（可走 OpenAI Whisper 接口）");
-  }
-  if (report.asr.apiKeys.groq) {
-    console.log("   - [已就绪·开放平台] 检测到 GROQ_API_KEY（可走 Groq Whisper 接口）");
-  }
-  if (!hasAnyReady) {
-    console.log("   - 暂未在本机探查到现成的本地 Whisper CLI 或 ASR API Key。");
-  }
-
-  console.log(`\n4. 公共素材库接入状态（public/assets-manifest.json）：`);
-  console.log(
-    `   - 片头 (public/intro/)       ：${report.assets.introVideo ? `✓ 已接入 ${report.assets.introVideo}` : "⚠ 未接入（本仓库不内置片头；请放入自制片头视频，或在剧本设 intro.mode = \"none\"）"}`,
-  );
-  console.log(
-    `   - 配乐 (public/bgm/)         ：${report.assets.bgm ? `✓ 已接入 ${report.assets.bgm}` : "⚠ 未接入（请将自有 BGM 放入 public/bgm/ 后运行 npm run assets:scan）"}`,
-  );
-  console.log(
-    `   - 音效 (public/sfx/)         ：${report.assets.boundSfxSlots > 0 ? `✓ 已绑定 ${report.assets.boundSfxSlots}/6 个音效槽位` : "⚠ 未接入（请将转场/强调音效放入 public/sfx/ 后运行 npm run assets:scan 或在 npm run market 中绑定）"}`,
-  );
-  console.log(
-    `   - 底图 (public/backgrounds/) ：${report.assets.background ? `✓ 已接入 ${report.assets.background}` : "默认使用内置深色舞台渐变底板（可随时放入自定义底图覆盖）"}`,
-  );
-}
-
 function buildAsrChoices(report) {
   const choices = [];
 
-  // 1. 优先推荐所有已探查到现成可用的方案
   for (const cli of report.asr.detectedClis) {
     if (cli.id === "mlx_whisper" || cli.id === "whisper") {
       choices.push({
         provider: cli.id,
         ready: true,
-        title: `【已就绪·优先推荐】使用${cli.label}`,
+        shortLabel: cli.label,
+        title: `【已就绪·推荐】${cli.label}`,
       });
     }
   }
   if (report.asr.agentAsrSkills.length > 0) {
+    const names = report.asr.agentAsrSkills.map((s) => s.name).join(" / ");
     choices.push({
       provider: "agent-native",
       ready: true,
-      title: `【已就绪·优先推荐】直接复用你现有的 Agent ASR 技能（${report.asr.agentAsrSkills.map((s) => s.name).join(" / ")}）或 Agent 原生音频模型`,
+      shortLabel: `现有 Agent ASR 技能 (${names})`,
+      title: `【已就绪·推荐】直接复用现有 Agent ASR 技能（${names}）或原生音频能力`,
     });
   }
   if (report.asr.apiKeys.dashscope) {
     choices.push({
       provider: "dashscope",
       ready: true,
-      title: "【已就绪·优先推荐】使用已检测到的阿里云百炼 DASHSCOPE_API_KEY（Fun-ASR / Paraformer）",
+      shortLabel: "阿里云百炼 Fun-ASR (DASHSCOPE_API_KEY)",
+      title: "【已就绪·推荐】复用环境变量 DASHSCOPE_API_KEY（阿里云百炼 Fun-ASR）",
     });
   }
   if (report.asr.apiKeys.openai) {
     choices.push({
       provider: "openai",
       ready: true,
-      title: "【已就绪·优先推荐】使用已检测到的 OPENAI_API_KEY（Whisper Audio API）",
+      shortLabel: "OpenAI Whisper API",
+      title: "【已就绪·推荐】复用环境变量 OPENAI_API_KEY（Whisper Audio API）",
     });
   }
   if (report.asr.apiKeys.groq) {
     choices.push({
       provider: "groq",
       ready: true,
-      title: "【已就绪·优先推荐】使用已检测到的 GROQ_API_KEY（Groq Whisper Turbo）",
+      shortLabel: "Groq Whisper API",
+      title: "【已就绪·推荐】复用环境变量 GROQ_API_KEY（Groq Whisper Turbo）",
     });
   }
 
-  // 2. 若未在上面出现，补充可选安装/配置项
   if (!choices.some((c) => c.provider === "agent-native")) {
     choices.push({
       provider: "agent-native",
       ready: false,
-      title: "我的 AI Agent 自带音频识别能力 / 外部 ASR 工具（无需仓库内置转写脚本）",
+      shortLabel: "Agent 原生音频识别",
+      title: "由 AI Agent 自带音频识别能力处理（无需仓库内置 ASR 脚本）",
     });
   }
   if (!choices.some((c) => c.provider === "dashscope")) {
     choices.push({
       provider: "dashscope",
       ready: false,
-      title: "配置阿里云百炼开放平台（推荐中文口播：Fun-ASR / Paraformer，需填写 DASHSCOPE_API_KEY）",
+      shortLabel: "阿里云百炼 Fun-ASR",
+      title: "配置阿里云百炼开放平台（Fun-ASR，需填写 DASHSCOPE_API_KEY）",
     });
   }
   if (!choices.some((c) => c.provider === "mlx_whisper") && report.isMac && report.arch === "arm64") {
     choices.push({
       provider: "mlx_whisper",
       ready: false,
-      title: "安装本地免费 mlx_whisper（Apple Silicon 推荐：pipx install mlx-whisper）",
+      shortLabel: "本地 mlx_whisper",
+      title: "安装本地免费 mlx_whisper（Apple Silicon：pipx install mlx-whisper）",
     });
   }
   if (!choices.some((c) => c.provider === "openai")) {
     choices.push({
       provider: "openai",
       ready: false,
-      title: "配置 OpenAI 兼容语音转写 API（支持 OpenAI / Groq / 自建 Whisper 接口）",
+      shortLabel: "OpenAI 兼容语音 API",
+      title: "配置 OpenAI 兼容语音转写 API",
     });
   }
 
   return choices;
 }
 
-async function interactiveSetup(report) {
-  if (!input.isTTY || !output.isTTY) {
-    console.log("\n（当前为非交互终端，跳过交互式问答；可在终端直接运行 `npm run setup` 选择并保存 ASR 配置。）");
+function summarizeAsrStatus(report, choices) {
+  if (report.configuredAsrProvider) {
+    return `已配置 ${report.configuredAsrProvider}`;
+  }
+  const firstReady = choices.find((c) => c.ready);
+  if (firstReady) {
+    return `已探查到现成 ${firstReady.shortLabel}`;
+  }
+  return "未探查到本机独立 ASR（可优先用 Agent 原生音频能力，或按需配阿里云百炼 / mlx_whisper）";
+}
+
+function printCompactReport(report, choices) {
+  const ffmpegOk = Boolean(report.tools.ffmpeg && report.tools.ffprobe);
+  const assetParts = [
+    `片头:${report.assets.introVideo ? "已接入" : "未放(可无片头直连)"}`,
+    `BGM:${report.assets.bgm ? "已接入" : "未放(默认静音)"}`,
+    `音效:${report.assets.boundSfxSlots}/6槽位`,
+  ];
+
+  console.log("=== CutStage 环境摘要 ===");
+  console.log(`- 工作区：${report.repoRoot}${report.cwdInsideRepo ? " ✓" : " (请切换到该目录内执行)"}`);
+  console.log(
+    `- 基础依赖：Node ${report.nodeVersion} · ${ffmpegOk ? "ffmpeg/ffprobe ✓" : "✗ 缺少 ffmpeg（请执行 brew install ffmpeg）"}`,
+  );
+  console.log(`- 语音转写：${summarizeAsrStatus(report, choices)}`);
+  console.log(`- 公共素材：${assetParts.join(" · ")}`);
+}
+
+function applyChoiceToEnv(picked, report) {
+  const envUpdates = { ASR_PROVIDER: picked.provider };
+  if (picked.provider === "groq") {
+    envUpdates.ASR_PROVIDER = "openai";
+    envUpdates.ASR_BASE_URL = "https://api.groq.com/openai/v1";
+    envUpdates.ASR_MODEL = "whisper-large-v3-turbo";
+    if (process.env.GROQ_API_KEY) envUpdates.ASR_API_KEY = process.env.GROQ_API_KEY;
+  }
+  upsertRepoEnv(envUpdates);
+  report.configuredAsrProvider = envUpdates.ASR_PROVIDER;
+}
+
+async function configureAsrIfNeeded(report, choices) {
+  if (!isInteractive || !input.isTTY || !output.isTTY) {
+    if (!report.configuredAsrProvider) {
+      const firstReady = choices.find((c) => c.ready);
+      if (firstReady) {
+        applyChoiceToEnv(firstReady, report);
+        console.log(`- 自动绑定：已默认复用 ${firstReady.shortLabel}（写入 .env，如需切换可执行 npm run setup -- -i）`);
+      }
+    }
+    const guideImg = path.join(report.repoRoot, "项目文档", "功能引导图.png");
+    console.log(
+      `\n[Agent 交付要求] 若本次为安装/初始化任务，请严格按 AGENTS.md「安装完成后的对话框引导模板」回复用户（仅展示用户侧精简目录、核心功能简介，并在回复中直接嵌入流程图 ${guideImg}），不要向用户罗列底层脚本命令。`,
+    );
     return;
   }
 
   const rl = readline.createInterface({ input, output });
   try {
-    const choices = buildAsrChoices(report);
-    console.log("\n--- 配置 ASR（口播语音转时间戳）方案 ---");
+    console.log("\n--- 选择 ASR（口播转时间戳）方案 ---");
     choices.forEach((c, idx) => {
       console.log(`  [${idx + 1}] ${c.title}`);
     });
-    const defaultIdx = 1;
-    const answer = (await rl.question(`\n请选择 ASR 方案编号（回车默认选 [${defaultIdx}]，输入 s 跳过）：`)).trim();
-    if (answer.toLowerCase() === "s") {
-      console.log("已跳过 ASR 配置，后续可随时重跑 `npm run setup`。");
-      return;
-    }
-    const picked = choices[(Number(answer || defaultIdx) || defaultIdx) - 1] ?? choices[0];
+    const answer = (await rl.question("\n请选择编号（回车默认 [1]，输入 s 跳过）：")).trim();
+    if (answer.toLowerCase() === "s") return;
+
+    const picked = choices[(Number(answer || 1) || 1) - 1] ?? choices[0];
     const envUpdates = { ASR_PROVIDER: picked.provider };
 
     if (picked.provider === "dashscope" && !report.asr.apiKeys.dashscope) {
-      console.log("\n阿里云百炼获取 Key 地址：https://bailian.console.aliyun.com/");
-      const key = (await rl.question("请输入 DASHSCOPE_API_KEY（留空则稍后自行填入 .env）：")).trim();
+      const key = (await rl.question("请输入 DASHSCOPE_API_KEY（留空稍后填 .env）：")).trim();
       if (key) envUpdates.DASHSCOPE_API_KEY = key;
     } else if (picked.provider === "openai" && !report.asr.apiKeys.openai) {
       const baseUrl = (await rl.question("请输入 ASR_BASE_URL（回车默认 https://api.openai.com/v1）：")).trim();
-      const key = (await rl.question("请输入 ASR_API_KEY（留空则稍后填入 .env）：")).trim();
+      const key = (await rl.question("请输入 ASR_API_KEY（留空稍后填 .env）：")).trim();
       const model = (await rl.question("请输入 ASR_MODEL（回车默认 whisper-1）：")).trim();
       envUpdates.ASR_BASE_URL = baseUrl || "https://api.openai.com/v1";
       if (key) envUpdates.ASR_API_KEY = key;
@@ -290,13 +275,11 @@ async function interactiveSetup(report) {
       envUpdates.ASR_MODEL = "whisper-large-v3-turbo";
       if (process.env.GROQ_API_KEY) envUpdates.ASR_API_KEY = process.env.GROQ_API_KEY;
     } else if (picked.provider === "mlx_whisper" && !report.asr.detectedClis.some((c) => c.id === "mlx_whisper")) {
-      console.log("\n请执行以下命令安装本地 mlx_whisper：");
-      console.log("  pipx install mlx-whisper   # 或 pip install mlx-whisper");
+      console.log("  可执行 `pipx install mlx-whisper` 安装本地转写工具。");
     }
 
     upsertRepoEnv(envUpdates);
-    console.log(`\n✓ 已保存配置到 ${path.relative(REPO_ROOT, ENV_FILE)}（ASR_PROVIDER=${envUpdates.ASR_PROVIDER}）`);
-    console.log("后续可运行 `npm run episode:new <期次名>` 开启第一期视频制作，或运行 `npm run market` 管理素材库。");
+    console.log(`\n✓ 已保存到 ${path.relative(REPO_ROOT, ENV_FILE)}（ASR_PROVIDER=${envUpdates.ASR_PROVIDER}）`);
   } finally {
     rl.close();
   }
@@ -308,9 +291,10 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
     return;
   }
-  printProbeReport(report);
+  const choices = buildAsrChoices(report);
+  printCompactReport(report, choices);
   if (!isProbeOnly) {
-    await interactiveSetup(report);
+    await configureAsrIfNeeded(report, choices);
   }
 }
 

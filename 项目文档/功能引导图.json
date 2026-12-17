@@ -1,0 +1,41 @@
+{
+  "title": "CutStage 功能与使用引导图",
+  "lanes": [
+    {"id": "user", "name": "你（创作者）"},
+    {"id": "workbench", "name": "可视化工作台"},
+    {"id": "agent", "name": "AI Agent"}
+  ],
+  "nodes": [
+    {"id": "prep", "lane": "user", "row": 1, "kind": "human", "title": "放公共素材", "sub": "首次可选配置"},
+    {"id": "market", "lane": "workbench", "row": 1, "kind": "external", "title": "素材库台", "sub": "看模板/绑音效"},
+    {"id": "input", "lane": "user", "row": 2, "kind": "human", "title": "放当期素材", "sub": "录屏+口播音频"},
+    {"id": "rough", "lane": "agent", "row": 2, "kind": "system", "title": "粗剪与预标", "sub": "剪气口/配剧本"},
+    {"id": "tune", "lane": "user", "row": 3, "kind": "human", "title": "确认或微调", "sub": "不调直接跳过"},
+    {"id": "mark_cam", "lane": "workbench", "row": 3, "kind": "external", "title": "打点与运镜台", "sub": "拖重点框/调轨迹"},
+    {"id": "render", "lane": "agent", "row": 3, "kind": "system", "title": "渲染3D成片", "sub": "自动运镜+混音"},
+    {"id": "check", "lane": "user", "row": 4, "kind": "human", "title": "看样片定稿", "sub": "需调整则批注"},
+    {"id": "review_ui", "lane": "workbench", "row": 4, "kind": "external", "title": "逐帧审片台", "sub": "截图写修改意见"},
+    {"id": "deliver", "lane": "agent", "row": 4, "kind": "system", "title": "修订与打包", "sub": "按批注改稿输出"},
+    {"id": "done", "lane": "user", "row": 5, "kind": "human", "title": "拿最终成片", "sub": "位于交付目录"}
+  ],
+  "edges": [
+    {"from": "prep", "to": "market"},
+    {"from": "prep", "to": "input"},
+    {"from": "input", "to": "rough"},
+    {"from": "rough", "to": "tune"},
+    {"from": "tune", "to": "mark_cam"},
+    {"from": "mark_cam", "to": "render"},
+    {"from": "render", "to": "check"},
+    {"from": "check", "to": "review_ui"},
+    {"from": "review_ui", "to": "deliver"},
+    {"from": "deliver", "to": "done"}
+  ],
+  "legend": {
+    "human": "你操作",
+    "external": "按需网页台",
+    "system": "Agent自动"
+  },
+  "notes": [
+    "第1行与绿色工作台均可跳过"
+  ]
+}
